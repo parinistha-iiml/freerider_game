@@ -127,6 +127,7 @@ function ExtraStats({ rows }) {
   const zero = rows.filter(r => r.youTotal === 0).length, full = rows.filter(r => r.youTotal === 50).length;
   const endgame = rows.filter(r => r.weeks[4] && r.weeks[3] && r.weeks[4].you < r.weeks[3].you).length;
   const mot = {}; rows.forEach(r => { if (r.motive) mot[r.motive] = (mot[r.motive] || 0) + 1; });
+  const pr = rows.filter(r => Number.isFinite(r.predicted));
   const Row = ({ k, v }) => <div className="score-row"><span>{k}</span><b>{v}</b></div>;
   return <>
     <Row k="Played the Nash equilibrium (0 hours all 5 weeks)" v={zero} />
@@ -134,13 +135,15 @@ function ExtraStats({ rows }) {
     <Row k="Cut hours in the last week (end-game effect)" v={rows.length ? Math.round(100 * endgame / rows.length) + "%" : "–"} />
     <Row k={'Groups where "always 0" beat "always 10" for the player'} v={`${paidSlack} of ${rows.length}`} />
     <Row k="Players who matched or beat both fixed plans" v={`${beat} of ${rows.length}`} />
+    <Row k="Average predicted happiness vs actual" v={pr.length ? `${Math.round(pr.reduce((a, r) => a + r.predicted, 0) / pr.length)} vs ${Math.round(pr.reduce((a, r) => a + r.score, 0) / pr.length)}` : "–"} />
+    <Row k="Players who over-predicted their happiness" v={pr.length ? `${pr.filter(r => r.predicted > r.score).length} of ${pr.length}` : "–"} />
     <h3 style={{ marginTop: 8 }}>What players said drove them</h3>
     {Object.keys(mot).length ? Object.entries(mot).sort((a, b) => b[1] - a[1]).map(([k, v]) => <Row key={k} k={k} v={v} />) : <p className="small muted">No answers yet.</p>}
   </>;
 }
 
 const CSV_COLS = ["ts", "nick", "playNo", "mode", "excluded", "team", "types", "you_w1", "you_w2", "you_w3", "you_w4", "you_w5", "team_w1", "team_w2", "team_w3", "team_w4", "team_w5",
-  "youTotal", "teamTotal", "projectGrade", "projectMarks", "gradeHappiness", "keptHappiness", "reportsMade", "reportsReceived", "score", "botScores", "cfAll0", "cfAll10", "motive", "guess", "durationSec", "id"];
+  "youTotal", "teamTotal", "projectGrade", "projectMarks", "gradeHappiness", "keptHappiness", "reportsMade", "reportsReceived", "score", "botScores", "cfAll0", "cfAll10", "predicted", "motive", "guess", "durationSec", "id"];
 const cell = v => { if (v === null || v === undefined) return ""; if (typeof v === "object") v = JSON.stringify(v); v = String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
 const toCsv = rows => [CSV_COLS.join(","), ...rows.map(r => CSV_COLS.map(c => cell(r[c])).join(","))].join("\n");
 function roundsCsv(rows) {

@@ -40,8 +40,8 @@ export default function Game() {
   if (screen === "result") return <Result S={S} up={up} onNext={() => {
     if (S.weeks.length === G.WEEKS) go("motive"); else { up({ pick: null }); go("week"); }
   }} />;
-  if (screen === "motive") return <Motive onDone={(motive, guess) => {
-    const record = G.buildRecord({ id: S.id, nick: S.nick, playNo: S.playNo, durationSec: Math.round((Date.now() - S.start) / 1000), mode: S.mode, types: S.types, names: S.names, weeks: S.weeks, motive, guess });
+  if (screen === "motive") return <Motive onDone={(predicted, motive, guess) => {
+    const record = G.buildRecord({ id: S.id, nick: S.nick, playNo: S.playNo, durationSec: Math.round((Date.now() - S.start) / 1000), mode: S.mode, types: S.types, names: S.names, weeks: S.weeks, predicted, motive, guess });
     ls.set("gp-plays", String(S.playNo));
     up({ record, saved: "saving" }); go("end");
   }} />;
@@ -169,13 +169,31 @@ function ReportsDone({ S, wk }) {
 }
 
 function Motive({ onDone }) {
+  const [pred, setPred] = useState("");
+  const [motive, setMotive] = useState("");
   const [guess, setGuess] = useState("");
+  const [err, setErr] = useState("");
+  const submit = e => {
+    e.preventDefault();
+    const n = Number(pred);
+    const hasPred = pred.trim() !== "" && pred.trim() !== "-" && Number.isFinite(n);
+    if (!motive) { setErr("Pick what mostly drove your hours."); return; }
+    onDone(hasPred ? Math.round(n) : null, motive, guess.trim().slice(0, 160));
+  };
   return <>
-    <div className="stack pop"><p className="eyebrow">One quick question before your score</p><h2>What mostly drove your hours?</h2></div>
-    <div className="card stack"><div className="choice">{G.MOTIVES.map(m => <button key={m} onClick={() => onDone(m, guess.trim().slice(0, 160))}>{m}</button>)}</div>
+    <div className="stack pop"><p className="eyebrow">Two quick questions before your score</p><h2>How do you think you did?</h2></div>
+    <form className="card stack" onSubmit={submit} noValidate>
+      <label htmlFor="pred"><b>1. Optional: predict your total happiness.</b> <span className="small muted">Your final score: free time + project grade (minus any report penalties).</span></label>
+      <input type="text" inputMode="numeric" id="pred" placeholder="e.g. 900 (or leave blank)" value={pred} autoFocus
+        onChange={e => { setPred(e.target.value.replace(/[^0-9-]/g, "").slice(0, 6)); setErr(""); }} />
+      <p><b>2. What mostly drove your hours?</b></p>
+      <div className="choice" role="group" aria-label="What mostly drove your hours">{G.MOTIVES.map(m =>
+        <button type="button" key={m} aria-pressed={motive === m} onClick={() => { setMotive(m); setErr(""); }}>{m}</button>)}</div>
       <label htmlFor="guess" className="small"><b>Optional:</b> how do you think the project grade was worked out?</label>
       <input type="text" id="guess" maxLength={160} placeholder="Your guess" value={guess} onChange={e => setGuess(e.target.value)} />
-      <button className="ghost small" onClick={() => onDone("", guess.trim().slice(0, 160))}>Skip</button></div>
+      {err && <p className="small" role="alert" style={{ color: "var(--bad)", margin: 0 }}>{err}</p>}
+      <button className="primary full" type="submit">Submit and see my score</button>
+    </form>
   </>;
 }
 
@@ -199,7 +217,8 @@ function End({ S, up, onAgain, onHome }) {
       {S.mode === "report" && <>
         <div className="score-row"><span><Icon n="flag" /> Reports you made ({me.made} × {G.REPORT_COST})</span><b>−{n0(me.made * G.REPORT_COST)}</b></div>
         <div className="score-row"><span><Icon n="flag" /> Times you were reported ({me.got} × {G.REPORT_HIT})</span><b>−{n0(me.got * G.REPORT_HIT)}</b></div></>}
-      <div className="score-row"><span><b>Total happiness</b></span><b>{n0(me.score)}</b></div></div>
+      <div className="score-row"><span><b>Total happiness</b></span><b>{n0(me.score)}</b></div>
+      {R.predicted !== null && Number.isFinite(R.predicted) && <div className="score-row"><span className="muted">You predicted {n0(R.predicted)} ({R.predicted >= me.score ? "+" : "−"}{n0(Math.abs(R.predicted - me.score))} off)</span><span /></div>}</div>
     <div className="reveal stack"><h3>The hidden rule</h3>
       <p>The project grade was <b>half a percent for every hour anyone in the group put in</b> (200 hours = 100%). So each hour you gave was worth <b>{G.PER_HOUR} happiness to every member</b>, you included, while an hour you kept was worth <b>{G.KEPT} to you alone</b>.</p>
       <p>Keeping the hour wins for you every single week, whatever the others do ({G.KEPT} &gt; {G.PER_HOUR}). But if all four give everything, each ends with <b>{n0(G.PER_HOUR * 200)}</b>; if all four slack, each gets only <b>{n0(G.KEPT * 50)}</b>. That's the free-rider problem: the Nash equilibrium is 0 hours, the group optimum is 10.</p></div>
